@@ -1,0 +1,22 @@
+{
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    -74.32149,
+                    41.40268
+                ]
+            },
+            "properties": {
+                "name": "Sample Location",
+                "address": "124 Main Street Goshen,NY 10924",
+                "narcanlocation": "Sample Narcan Location",
+                "hours": "Monday: 8:30AM-5PM <br> Tuesday: 8:30AM-5PM <br> Wednesday: 8:30AM-5PM <br> Thursday: 8:30AM-5PM <br> Friday: 8:30AM-6PM <br> Saturday: 9AM-2PM <br> Sunday: Closed",
+                "location_type": "Naloxbox"
+            }
+        }
+    ]
+}
