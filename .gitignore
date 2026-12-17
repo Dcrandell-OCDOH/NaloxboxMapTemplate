@@ -1,0 +1,20 @@
+# Files computers create automatically. They are not part of the map,
+# so keep them out of the repository.
+
+# macOS (the ._ files appear when the folder is on a non-Apple drive)
+._*
+.DS_Store
+
+# Windows
+Thumbs.db
+desktop.ini
+
+# Python
+__pycache__/
+*.pyc
+
+# Excel's "this file is open" marker
+~$*
+
+# Leftover if a map update is interrupted
+*.geojson.tmp

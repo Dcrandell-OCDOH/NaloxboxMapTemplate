@@ -1,0 +1,4 @@
+# Keep Mac launcher scripts Unix-line-ended so shebangs work
+*.command text eol=lf
+*.sh text eol=lf
+Setup\ Map.command text eol=lf

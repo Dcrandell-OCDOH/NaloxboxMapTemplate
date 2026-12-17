@@ -1,6 +1,119 @@
 # Getting Started: Setting Up the NaloxBox Map
 
-To edit and deploy the NaloxBox map, you will need the following tools, accounts, and some basic coding experience. Please follow the checklist below to ensure you have everything set up before you begin.
+## Easiest path (recommended for non-technical users)
+
+1. Install [Python 3.9+](https://www.python.org/downloads/) (check **“Add python.exe to PATH”** on Windows).
+2. Double-click **`Setup Map.command`** (Mac) or **`Setup Map.bat`** (Windows).
+   The first time, it installs the free helper tools the map needs (takes a few minutes, internet required). After that it opens straight away.
+3. Follow the on-screen wizard:
+   - Enter your **county** and **state** (downloads the border automatically)
+   - Paste your free **Mapbox** public token
+   - Choose your **Excel locations** file (a sample template is included) — fill it in first
+   - Pick an **icon** for each location type in the file, and which types get a **restock button**
+   - Optionally add feedback / Narcan / restock links
+   - Click **Open map preview**, check it, then click **Save map**
+4. Publish with [GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site) when you’re happy with the preview.
+
+### Updating the locations later
+
+1. Open **`Locations File for Naloxbox.xlsx`**, add / change / remove locations, then **save and close** Excel.
+2. Double-click **Setup Map** and click **Update map locations**.
+   If the Excel file has a location type the map hasn't seen before, a window asks you to check its icon and restock button first. Otherwise the map updates straight away.
+3. The wizard shows how many locations are now on the map, and lists any rows it had to leave off (for example a blank latitude) with their Excel row number so you can fix them.
+4. To update the public website, upload `data/Extended_GeoJSON_Locations.geojson` to your GitHub repository (or push this folder).
+
+If something isn’t working, click **Check / install helper tools** at the bottom of the Setup Map window.
+
+### Location types and icons
+
+The `location_type` column can hold any name — Naloxbox, Pharmacy, Library, Fire Department, and so on. The map handles **up to 20 different types**, and each one gets:
+
+- its own pin icon and color,
+- its own row in the map legend, with a checkbox to show or hide those pins and a count,
+- its name shown in the pin's popup and in the “Nearest Locations” list,
+- a setting for whether its pins have a **Notify to Restock** button.
+
+Fill in the Excel file first. Setup Map then reads the types from it and lists them, each with its pin, a **Restock button** checkbox and a **Change icon…** button:
+
+- **Making a new map:** the *Location Types* step comes right after you choose the Excel file.
+- **Updating the map:** **Update map locations** shows the list only when the Excel file has a new type (marked **NEW**).
+- **Anytime:** click **Location types & icons** on the Setup Map start screen.
+
+Each icon is used by one type only. Picking an icon another type already has swaps the two. Your choices are saved in `data/Extended_GeoJSON_Locations.geojson` and kept on every later update. Spelling and capitals don't matter (`naloxbox`, `NaloxBox` and `Naloxbox` are the same type), and blank cells count as **Naloxbox**.
+
+**Suggested icons.** A new type starts with an icon that fits its name, or the next free plain shape if nothing fits. You can change it in the list.
+
+| A type name containing… | gets this icon |
+| --- | --- |
+| Vending, Machine, Kiosk, Dispenser | box |
+| Naloxbox, Narcan | first-aid kit |
+| Harm reduction, Syringe, Needle, SSP | needle |
+| OPPP / OOPP, Overdose, Opioid, Support, Peer, Recovery, Treatment | heart & handshake |
+| Pharmacy, CVS, Walgreens, Rite Aid | pill |
+| Hospital, Emergency, ER | hospital |
+| Clinic, Health, Medical, Doctor, Urgent care | medical cross |
+| Fire, EMS, Ambulance, Rescue | flame |
+| Police, Sheriff, Trooper, Jail, Probation | shield |
+| Library | books |
+| School, College, University, Campus | graduation cap |
+| Shelter, Housing, Home, Motel, Hotel | house |
+| Community, Center, Youth, Senior, Church, Faith | group of people |
+| Government, County, Town, City, Office, Department, Hall, Court | government building |
+| Business, Store, Shop, Market, Gas, Bar, Restaurant, Food, Pantry | storefront |
+| anything else | star, diamond, triangle, square, hexagon |
+
+Rows are checked from the top, so the first match wins: “Health Center” gets the medical cross, “Recovery Center” the heart & handshake. If two types would get the same icon, the second one gets a plain shape instead.
+
+If a sheet has more than 20 types, the extra ones share a plain gray pin and the wizard tells you which ones. To give one of them an icon, pick it from another type (they swap), or combine similar types in Excel.
+
+**Restock button.** Turn it on for types your team refills, such as NaloxBoxes and vending machines. Their pins then get a *Notify to Restock* button that sends your team a message (set up the restock form link in Setup Map). New types whose name suggests naloxone (Naloxbox, Narcan, vending machine…) start with it on; all others start with it off. A popup shows the *Narcan Location* line whenever the `narcanlocation` cell is filled in, whatever the restock setting.
+
+The icons are from [Tabler Icons](https://tabler.io/icons) (free, MIT licence) and are stored in `assets/icons.js`, so the map doesn't depend on any icon service.
+
+You can also run these from a terminal, inside the project folder:
+
+```bash
+python3 tools/setup_wizard.py     # the setup wizard
+python3 tools/install_tools.py    # install the helper tools only
+python3 tools/AutoGeo.py          # update map locations from the Excel file
+```
+
+---
+
+## What’s in this folder
+
+```text
+NaloxboxMapTemplate/
+├── Setup Map.command                  ← double-click to set up or update the map (Mac)
+├── Setup Map.bat                      ← double-click to set up or update the map (Windows)
+├── Locations File for Naloxbox.xlsx   ← your list of locations — edit this
+├── README.md                          ← these instructions
+│
+├── index.html                         the map web page (GitHub Pages serves this)
+├── config.js                          map settings: county, Mapbox token, links (written by Setup Map)
+├── assets/                            how the map looks and works
+│   ├── map.js
+│   ├── icons.js                           the 20 location-type icons
+│   └── style.css
+├── data/                              what the map shows (written by Setup Map)
+│   ├── CountyBorder.geojson               the county outline
+│   └── Extended_GeoJSON_Locations.geojson the location pins, made from the Excel file
+│
+├── tools/                             the Python scripts behind Setup Map (no need to open these)
+│   ├── setup_wizard.py                    the Setup Map window
+│   ├── install_tools.py                   installs the helper tools
+│   ├── AutoGeo.py                         turns the Excel file into map pins
+│   ├── location_types.py                  suggests an icon and restock setting for each location type
+│   ├── CountyBorderUpdater.py             downloads the county outline
+│   ├── requirements.txt                   the list of helper tools
+│   ├── pin_images/                        pictures of the pins, shown in Setup Map
+│   └── make_pin_images.py                 redraws pin_images/ after changing assets/icons.js (developers only)
+└── readme-images/                     screenshots used in this README
+```
+
+Day to day you only need the first three files. `config.js` and everything in `data/` are rewritten by Setup Map, so change the Excel file (or re-run Setup Map) rather than editing them by hand.
+
+Keep the folders as they are: the web page expects `assets/` and `data/` next to `index.html`. If you upload through the GitHub website, drag the folders in too, not just the loose files.
 
 ---
 
@@ -41,7 +154,9 @@ To edit and deploy the NaloxBox map, you will need the following tools, accounts
 
 ## Python packages to install
 
-Install the required Python packages for the automation tools:
+**Setup Map installs these for you automatically.** To install them without opening the wizard, run `python3 tools/install_tools.py`, or use the pip commands below.
+
+The packages the automation tools need (also listed in `tools/requirements.txt`):
 
 - pandas – reads Excel files
 - openpyxl – Excel engine used by pandas for .xlsx
@@ -88,7 +203,7 @@ git clone https://github.com/<your-account>/<your-new-repo>.git
 cd <your-new-repo>
 ```
 
-5. Add your Mapbox access token in `map.js` where indicated, then open `index.html` in a browser (or serve locally).
+5. Double-click **Setup Map** — it saves your Mapbox token and settings in `config.js` and opens a preview of the map.
 
 ---
 
@@ -98,18 +213,21 @@ cd <your-new-repo>
 - Create an [access token](https://console.mapbox.com/account/access-tokens/)
 - Copy that token key
 
+![Mapbox sign-up page](readme-images/mapbox_createaccount.png)
 
 ## How to Update the County Border
 
-1. Install Python 3.9+.
-2. Double-click `CountyBorderUpdater.py` (or run `python CountyBorderUpdater.py`). A small window opens.
-3. Enter the county and state, e.g. `Orange County` and `New York`.
-4. Click "Update Border". This fetches the boundary from OpenStreetMap and saves it to `CountyBorder.geojson` (you can select a different path if you want).
-5. Open or refresh `index.html` in your browser. The map will automatically fit to the new county border.
+1. Double-click **Setup Map** and click **Make a new map**. Your current settings are filled in for you.
+2. On the county step, pick the county and state, then click **Continue**. This downloads the outline from OpenStreetMap into `data/CountyBorder.geojson`.
+3. Click through the remaining steps, open the preview to check it, then click **Save map**.
 
-If the fetch fails, wait a minute and try again — OSM services may rate-limit requests.
+If the download fails, wait a minute and try again — OpenStreetMap may limit how often it can be used.
 
 ## Updating locations from Excel
+
+**Preferred:** double-click **Setup Map** and click **Update map locations** (see [Updating the locations later](#updating-the-locations-later)).
+
+Manual checklist:
 
 1. Enter the naloxbox information into the "Locations File for Naloxbox" excel file
 
@@ -119,20 +237,16 @@ If the fetch fails, wait a minute and try again — OSM services may rate-limit 
    - Hours: List the days and hours of operation for the location
    - Longitude: Enter the longitude of the location
    - Latitude: Enter the latitude of the location
-   - Location_type: (naloxbox,dispenser, etc)
+   - Location_type: what kind of place it is (Naloxbox, Pharmacy, Library…). Up to 20 types, each with its own icon — see [Location types and icons](#location-types-and-icons)
 
 2. Save and close the excel file
-3. Run the gui_autogeo.py
-   <br>
-   ![GUI screenshot](Pictures/gui_autogeo/gui_autogeo%201.png)
-   <br>
-   - Updated Locations Excel: This is the "Locations File for Naloxbox.xlsx". Browse for this location.
-   - Output GeoJSON: Find the location of the "Extended_GeoJSON_Locations.geojson".
-   - Default location_type (if missing): It's defaulted to a naloxbox (This is so the marker will match on the map).
-   - Update GeoJSON: Press this button and it will update the "Extended_GeoJSON_Locations.geojson" file.
+3. Double-click **Setup Map** and click **Update map locations**. Blank `location_type` cells are treated as Naloxbox. New location types open the icon and restock window first.
+
+Or from a terminal in the project folder (uses the project’s Excel file unless you give another path):
 
 ```bash
-python AutoGeo.py excel "Locations File for Naloxbox.xlsx" "Extended_GeoJSON_Locations.geojson"
+python tools/AutoGeo.py
+python tools/AutoGeo.py "Locations File for Naloxbox.xlsx" "data/Extended_GeoJSON_Locations.geojson"
 ```
 
 ## Creating Feedback Survey

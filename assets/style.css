@@ -20,19 +20,15 @@ body, html {
   margin: 0;
 }
 
-.marker lord-icon {
-  /* Example styles */
-  display: block;
-  /* Any additional styles you need */
+/* Map pins (one icon per location type, see assets/icons.js) */
+.location-pin {
+  cursor: pointer;
+  line-height: 0;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.35));
 }
 
-.marker {
-  background-image: url("mapbox-icon.png");
-  background-size: cover;
-  width: 25px;
-  height: 25px;
-  border-radius: 50%;
-  cursor: pointer;
+.location-pin.is-closed {
+  filter: grayscale(100%) opacity(0.5);
 }
 
 .mapboxgl-popup {
@@ -211,8 +207,33 @@ body, html {
   margin: 0 0 5px;
 }
 
-#legend div {
-  margin-bottom: 5px;
+/* Up to 20 location types: scroll if the list is taller than the screen allows */
+#legend-items {
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 0;
+  cursor: pointer;
+}
+
+.legend-pin {
+  display: inline-flex;
+  flex: none;
+}
+
+.legend-name {
+  flex: 1;
+}
+
+.legend-count {
+  margin-left: 8px;
+  color: #6b7280;
+  font-size: 12px;
 }
 
 /* Buttons Styling */
@@ -371,6 +392,7 @@ body, html {
 
 .info-icon {
     flex-shrink: 0;
+    line-height: 0;
 }
 
 .info-content {

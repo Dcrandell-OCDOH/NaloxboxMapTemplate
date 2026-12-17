@@ -1,8 +1,27 @@
 document.addEventListener("DOMContentLoaded", function () {
+    const appConfig = (window.APP_CONFIG && typeof window.APP_CONFIG === "object")
+        ? window.APP_CONFIG
+        : {};
+
+    // Apply county-specific title and optional panel links from config.js
+    try {
+        if (appConfig.mapTitle) {
+            document.title = String(appConfig.mapTitle);
+        }
+        const feedbackLink = document.getElementById("feedback-survey-link");
+        if (feedbackLink && appConfig.feedbackSurveyUrl) {
+            feedbackLink.setAttribute("href", String(appConfig.feedbackSurveyUrl));
+        }
+        const naloxoneLink = document.getElementById("naloxone-info-link");
+        if (naloxoneLink && appConfig.naloxoneInfoUrl) {
+            naloxoneLink.setAttribute("href", String(appConfig.naloxoneInfoUrl));
+        }
+    } catch (e) {}
+
     // Mapbox access token (prefer config.js if present)
     try {
-        if (window.APP_CONFIG && window.APP_CONFIG.mapboxToken) {
-            mapboxgl.accessToken = String(window.APP_CONFIG.mapboxToken);
+        if (appConfig.mapboxToken) {
+            mapboxgl.accessToken = String(appConfig.mapboxToken);
         }
     } catch (e) {}
     // Fallback to empty string if not set, which will surface an error in the console
@@ -96,11 +115,56 @@ document.addEventListener("DOMContentLoaded", function () {
         return now >= start && now <= end;
     }
 
-    // Marker arrays
-    const naloxMarkers = [];
-    const opppMarkers = [];
+    // ---------- Location types ----------
+    // Each location type from the Excel file gets its own pin icon and legend checkbox.
+    // tools/AutoGeo.py saves the type list (icons and restock settings, chosen in Setup Map)
+    // in the locations file.
+    const DEFAULT_TYPE = "Naloxbox";
+    const locationTypes = [];         // [{ name, icon, restock, markers: [], visible }]
+    const typesByKey = new Map();
     const allLocations = [];
     let currentOpenPopup = null;
+
+    const PIN_HEIGHT = 38;
+    const PIN_WIDTH = Math.round((PIN_HEIGHT * 32) / 42);
+    // Keep popups clear of the pin, whichever side of it they open on
+    const POPUP_OFFSET = {
+        top: [0, 0], "top-left": [0, 0], "top-right": [0, 0],
+        bottom: [0, -PIN_HEIGHT], "bottom-left": [0, -PIN_HEIGHT], "bottom-right": [0, -PIN_HEIGHT],
+        left: [PIN_WIDTH / 2, -PIN_HEIGHT / 2], right: [-PIN_WIDTH / 2, -PIN_HEIGHT / 2],
+    };
+
+    function escapeHtml(value) {
+        return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    function typeKey(name) {
+        return String(name || "").trim().replace(/\s+/g, " ").toLowerCase();
+    }
+
+    // Find a type by name, adding it if new. Older locations files have no saved icons,
+    // so new types then take the next unused icon. `restock` is null when not saved.
+    function getLocationType(name, icon, restock) {
+        const displayName = String(name || "").trim().replace(/\s+/g, " ") || DEFAULT_TYPE;
+        const key = typeKey(displayName);
+        let type = typesByKey.get(key);
+        if (!type) {
+            const used = new Set(locationTypes.map((t) => t.icon));
+            const spare = MapIcons.pinIcons.find((i) => !used.has(i)) || MapIcons.OTHER_ICON;
+            type = {
+                name: displayName,
+                icon: icon || spare,
+                restock: typeof restock === "boolean" ? restock : null,
+                markers: [],
+                visible: true,
+            };
+            typesByKey.set(key, type);
+            locationTypes.push(type);
+        }
+        return type;
+    }
 
     // Haversine distance in miles
     function haversineDistanceMiles(lat1, lon1, lat2, lon2) {
@@ -142,7 +206,7 @@ document.addEventListener("DOMContentLoaded", function () {
             const miles = loc.distance.toFixed(2);
             li.innerHTML = `
                 <div class="nearest-item-main">
-                    <div class="nearest-title">${loc.name} <span class="nearest-badge">${loc.type === 'OPPP' ? 'OOPP' : 'Naloxbox'}</span></div>
+                    <div class="nearest-title">${loc.name} <span class="nearest-badge">${escapeHtml(loc.type)}</span></div>
                     <div class="nearest-sub">${loc.address || ''}</div>
                 </div>
                 <div class="nearest-meta">
@@ -172,15 +236,18 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // Popup content logic
-    function createPopupHTML(feature) {
-        const isOPPP = feature.properties.location_type === "OPPP";
+    function createPopupHTML(feature, type) {
+        const narcanLocation = String(feature.properties.narcanlocation || "").trim();
+        // The restock button is turned on or off per location type in Setup Map. Files saved
+        // before that setting existed show it wherever a Narcan location is filled in.
+        const showRestock = type.restock === null ? narcanLocation !== "" : type.restock;
 
         let html = `
         <div class="popup-card">
             <div class="popup-header">
                 <div class="popup-title-group">
                     <h3 class="popup-title">${feature.properties.name}</h3>
-                    <span class="popup-type">${isOPPP ? 'OOPP' : 'Naloxbox'}</span>
+                    <span class="popup-type">${escapeHtml(type.name)}</span>
                 </div>
             </div>
             <div class="popup-section">
@@ -198,7 +265,7 @@ document.addEventListener("DOMContentLoaded", function () {
             <button class="directions-button modern-popup-btn" onclick="getDirections([${feature.geometry.coordinates}], ${JSON.stringify(feature.properties.address)})">Get Directions</button>
         `;
 
-        if (!isOPPP) {
+        if (narcanLocation) {
             html += `
             <div class="popup-section">
                 <div class="popup-label">Narcan Location</div>
@@ -206,11 +273,15 @@ document.addEventListener("DOMContentLoaded", function () {
                     <div class="popup-value">${feature.properties.narcanlocation}</div>
                 </div>
             </div>
+            `;
+        }
+        if (showRestock) {
+            html += `
             <button
                 class="out-of-stock-button modern-popup-btn"
                 data-name="${feature.properties.name}"
                 data-address="${feature.properties.address || ''}"
-                data-kind="Naloxbox"
+                data-kind="${escapeHtml(type.name)}"
                 data-coords="${feature.geometry.coordinates[0]},${feature.geometry.coordinates[1]}"
             >Notify to Restock</button>
             `;
@@ -220,102 +291,91 @@ document.addEventListener("DOMContentLoaded", function () {
         return html;
     }
 
-    // Marker creation with open/closed state
-    function createLordiconMarker(isOPPP, isOpen = true) {
+    // Map pin in the type's icon; places that are closed right now are shown faded
+    function createPinMarker(type, isOpen = true) {
         const el = document.createElement("div");
-        el.className = "marker";
-        if (!isOpen) {
-            el.style.filter = "grayscale(100%) opacity(0.5)";
-        }
-        el.innerHTML = isOPPP
-            ? `<lord-icon src="https://cdn.lordicon.com/daeumrty.json" trigger="hover" state="hover-wave" colors="primary:#f9c9c0,secondary:#ebe6ef,tertiary:#000000,quaternary:#b26836" style="width:35px;height:35px"></lord-icon>`
-            : `<lord-icon src="https://cdn.lordicon.com/bpmglzll.json" trigger="hover" colors="primary:#e83a30" style="width:25px;height:25px"></lord-icon>`;
+        el.className = "location-pin" + (isOpen ? "" : " is-closed");
+        el.title = type.name;
+        el.innerHTML = MapIcons.pinSvg(type.icon, PIN_HEIGHT);
         return el;
     }
 
-    // Load Extended GeoJSON (Naloxboxes and possibly OOPP mixed)
-    fetch("Extended_GeoJSON_Locations.geojson")
+    // Load all locations and their types
+    fetch("data/Extended_GeoJSON_Locations.geojson")
         .then((res) => res.json())
         .then((data) => {
+            // Types in the order (and with the icons) saved by tools/AutoGeo.py
+            (data.location_types || []).forEach((t) => getLocationType(t.name, t.icon, t.restock));
+
             data.features.forEach((feature) => {
-                const isOPPP = feature.properties.location_type === "OPPP";
-                const popup = new mapboxgl.Popup({ offset: 25, closeButton: false, maxWidth: "600px" })
-                    .setHTML(createPopupHTML(feature));
+                const type = getLocationType(feature.properties.location_type);
+                const popup = new mapboxgl.Popup({ offset: POPUP_OFFSET, closeButton: false, maxWidth: "600px" })
+                    .setHTML(createPopupHTML(feature, type));
                 popup.on('open', () => {
                     const content = popup.getElement().querySelector('.mapboxgl-popup-content');
                     if (content) content.scrollTop = 0;
                 });
                 const isOpen = isFeatureOpen(feature.properties.hours);
-                const marker = new mapboxgl.Marker(createLordiconMarker(isOPPP, isOpen))
+                const marker = new mapboxgl.Marker({ element: createPinMarker(type, isOpen), anchor: "bottom" })
                     .setLngLat(feature.geometry.coordinates)
                     .setPopup(popup)
                     .addTo(map);
 
-                if (isOPPP) opppMarkers.push(marker);
-                else naloxMarkers.push(marker);
-
+                type.markers.push(marker);
                 allLocations.push({
-                    type: isOPPP ? 'OPPP' : 'Naloxbox',
+                    type: type.name,
                     name: feature.properties.name,
                     address: feature.properties.address,
                     coordinates: feature.geometry.coordinates,
                     marker
                 });
             });
+            buildLegend();
             updateMarkers();
-        });
+        })
+        .catch((err) => console.error("Could not load the locations file:", err));
 
-    // Explicit load OOPP GeoJSON
-    fetch("OOPP_Programs.geojson")
-        .then((res) => res.json())
-        .then((data) => {
-            data.features.forEach((feature) => {
-                feature.properties.location_type = "OPPP";
-                const popup = new mapboxgl.Popup({ offset: 25, closeButton: false, maxWidth: "600px" })
-                    .setHTML(createPopupHTML(feature));
-                popup.on('open', () => {
-                    const content = popup.getElement().querySelector('.mapboxgl-popup-content');
-                    if (content) content.scrollTop = 0;
-                });
-                const isOpen = isFeatureOpen(feature.properties.hours);
-                const marker = new mapboxgl.Marker(createLordiconMarker(true, isOpen))
-                    .setLngLat(feature.geometry.coordinates)
-                    .setPopup(popup)
-                    .addTo(map);
-
-                opppMarkers.push(marker);
-
-                allLocations.push({
-                    type: 'OPPP',
-                    name: feature.properties.name,
-                    address: feature.properties.address,
-                    coordinates: feature.geometry.coordinates,
-                    marker
-                });
+    // Legend: one row per location type, with a checkbox to show or hide its pins
+    function buildLegend() {
+        const list = document.getElementById("legend-items");
+        if (!list) return;
+        list.innerHTML = "";
+        locationTypes.forEach((type, index) => {
+            if (!type.markers.length) return;
+            const row = document.createElement("label");
+            row.className = "legend-item";
+            row.innerHTML = `
+                <input type="checkbox" id="legend-type-${index}" ${type.visible ? "checked" : ""}>
+                <span class="legend-pin">${MapIcons.pinSvg(type.icon, 24)}</span>
+                <span class="legend-name">${escapeHtml(type.name)}</span>
+                <span class="legend-count">${type.markers.length}</span>
+            `;
+            row.querySelector("input").addEventListener("change", (e) => {
+                type.visible = e.target.checked;
+                updateMarkers();
             });
-            updateMarkers();
-        });
-
-    // Marker visibility toggle function
-    function updateMarkers() {
-        const showNalox = document.getElementById("naloxbox-checkbox").checked;
- 
-        naloxMarkers.forEach(marker => {
-            marker.getElement().style.display = showNalox ? "block" : "none";
-        });
-        // No UI toggle for OOPP markers yet; always show them
-        opppMarkers.forEach(marker => {
-            marker.getElement().style.display = "block";
+            list.appendChild(row);
         });
     }
 
-    document.getElementById("naloxbox-checkbox").onchange = updateMarkers;
+    function updateMarkers() {
+        locationTypes.forEach((type) => {
+            type.markers.forEach((marker) => {
+                marker.getElement().style.display = type.visible ? "" : "none";
+            });
+        });
+    }
+
+    // Icons in the Information / Naloxone panels
+    document.querySelectorAll("[data-icon]").forEach((el) => {
+        el.innerHTML = MapIcons.iconSvg(el.dataset.icon, Number(el.dataset.size) || 32, el.dataset.color || "#e83a30");
+    });
 
     // County Boundary
     map.on("load", () => {
         map.addSource("county-border", {
             type: "geojson",
-            data: "CountyBorder.geojson",
+            data: "data/CountyBorder.geojson",
         });
 
         map.addLayer({
@@ -340,7 +400,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
         // Fit map view to the county border
         try {
-            fetch("CountyBorder.geojson")
+            fetch("data/CountyBorder.geojson")
                 .then((res) => res.json())
                 .then((gj) => {
                     const coords = [];
@@ -410,7 +470,9 @@ document.addEventListener("DOMContentLoaded", function () {
     };
 
     // ---------- Restock reporting ----------
-    const RESTOCK_WEBHOOK_URL = "https://formspree.io/f/mdkokbew"; // Formspree endpoint
+    const RESTOCK_WEBHOOK_URL = (appConfig.restockFormspreeUrl
+        ? String(appConfig.restockFormspreeUrl)
+        : "https://formspree.io/f/mdkokbew"); // Formspree endpoint (overridable via config.js)
     const FORMS_FALLBACK_URL = ""; // fallback disabled
 
     function shouldAllowSend(key, minutes = 5) {
