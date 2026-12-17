@@ -24,10 +24,17 @@ document.addEventListener("DOMContentLoaded", function () {
             mapboxgl.accessToken = String(appConfig.mapboxToken);
         }
     } catch (e) {}
-    // Fallback to empty string if not set, which will surface an error in the console
+    // No token yet (e.g. a fresh copy of the template): say so instead of showing a blank map
     if (!mapboxgl.accessToken) {
         mapboxgl.accessToken = "";
         console.warn("Mapbox token is not set. Provide it in config.js as window.APP_CONFIG.mapboxToken.");
+        const notice = document.createElement("div");
+        notice.className = "token-notice";
+        notice.innerHTML =
+            "<strong>This map needs a Mapbox token.</strong>" +
+            "Double-click <em>Setup Map</em> and paste your free Mapbox public token " +
+            "(it starts with <code>pk.</code>).";
+        document.body.appendChild(notice);
     }
 
     // Initialize map

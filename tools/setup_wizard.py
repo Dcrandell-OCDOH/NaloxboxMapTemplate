@@ -140,6 +140,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent  # this file lives in tool
 PIN_IMAGES_DIR = Path(__file__).resolve().parent / "pin_images"  # made by make_pin_images.py
 DATA_DIR = PROJECT_ROOT / "data"
 CONFIG_PATH = PROJECT_ROOT / "config.js"
+# Optional: a Mapbox token kept on this computer only (for demos; see the README).
+# While this file exists, the token is saved here and config.js is left without one.
+LOCAL_CONFIG_PATH = PROJECT_ROOT / "config.local.js"
 BORDER_PATH = DATA_DIR / "CountyBorder.geojson"
 LOCATIONS_GEOJSON = DATA_DIR / "Extended_GeoJSON_Locations.geojson"
 DEFAULT_EXCEL = PROJECT_ROOT / "Locations File for Naloxbox.xlsx"
@@ -240,8 +243,32 @@ window.APP_CONFIG = {{
 """
 
 
+LOCAL_CONFIG_TEMPLATE = """// Mapbox token for THIS COMPUTER ONLY (written by setup_wizard.py).
+// This file is never uploaded (it is listed in .gitignore), and the map only reads it when
+// it is opened on this computer, e.g. Setup Map's preview. Delete this file to go back to
+// keeping the token in config.js.
+window.APP_CONFIG = Object.assign(window.APP_CONFIG || {{}}, {{
+  mapboxToken: {token}
+}});
+"""
+
+
 def js_string(value: str) -> str:
     return json.dumps("" if value is None else str(value).strip())
+
+
+def token_stays_local() -> bool:
+    return LOCAL_CONFIG_PATH.exists()
+
+
+def token_problem(token: str) -> Optional[str]:
+    """Why a pasted token can't be used, or None if it looks fine."""
+    if token.strip().startswith("sk."):
+        return (
+            "This is a secret token (it starts with sk.). Secret tokens must never be put on a website.\n\n"
+            "On the Mapbox Access tokens page, copy your Default public token instead. It starts with pk."
+        )
+    return None
 
 
 def write_config_js(
@@ -254,8 +281,9 @@ def write_config_js(
     restock: str = "",
 ) -> None:
     title = map_title.strip() or f"{county} NaloxBox Map".strip()
+    local = token_stays_local()
     content = CONFIG_JS_TEMPLATE.format(
-        token=js_string(token),
+        token=js_string("" if local else token),
         county=js_string(county),
         state=js_string(state),
         map_title=js_string(title),
@@ -263,7 +291,20 @@ def write_config_js(
         naloxone=js_string(naloxone),
         restock=js_string(restock),
     )
+    if local:
+        LOCAL_CONFIG_PATH.write_text(LOCAL_CONFIG_TEMPLATE.format(token=js_string(token)), encoding="utf-8")
     CONFIG_PATH.write_text(content, encoding="utf-8")
+
+
+def _read_js_strings(path: Path, values: dict) -> None:
+    """Fill `values` with the  key: "text"  pairs found in a config file (lightweight parse)."""
+    import re
+
+    text = path.read_text(encoding="utf-8")
+    for key in values:
+        match = re.search(rf'{key}\s*:\s*"((?:\\.|[^"\\])*)"', text)
+        if match:
+            values[key] = bytes(match.group(1), "utf-8").decode("unicode_escape")
 
 
 def load_existing_config() -> dict:
@@ -276,16 +317,12 @@ def load_existing_config() -> dict:
         "naloxoneInfoUrl": "",
         "restockFormspreeUrl": "",
     }
-    if not CONFIG_PATH.exists():
-        return defaults
-    text = CONFIG_PATH.read_text(encoding="utf-8")
-    # Lightweight parse of string values from config.js
-    import re
-
-    for key in defaults:
-        match = re.search(rf'{key}\s*:\s*"((?:\\.|[^"\\])*)"', text)
-        if match:
-            defaults[key] = bytes(match.group(1), "utf-8").decode("unicode_escape")
+    if CONFIG_PATH.exists():
+        _read_js_strings(CONFIG_PATH, defaults)
+    if token_stays_local():
+        local = {"mapboxToken": ""}
+        _read_js_strings(LOCAL_CONFIG_PATH, local)
+        defaults["mapboxToken"] = local["mapboxToken"]
     return defaults
 
 
@@ -949,6 +986,11 @@ class SetupWizard(tk.Tk):
 
     def validate_current_step(self) -> bool:
         name = self.steps[self.step_index][0]
+        if name == "Edit this map":
+            problem = token_problem(self.var_token.get())
+            if problem:
+                messagebox.showerror("Wrong kind of Mapbox token", problem)
+                return False
         if name in ("Welcome", "Edit this map"):
             return self.ensure_dependencies()
         if name == "Your County":
@@ -962,6 +1004,10 @@ class SetupWizard(tk.Tk):
             return self.run_with_busy("Downloading county border…", self.fetch_border)
         if name == "Mapbox Token":
             token = self.var_token.get().strip()
+            problem = token_problem(token)
+            if problem:
+                messagebox.showerror("Wrong kind of Mapbox token", problem)
+                return False
             if not token:
                 if not messagebox.askyesno(
                     "No token yet",
@@ -1400,7 +1446,14 @@ class SetupWizard(tk.Tk):
         ttk.Entry(self.content, textvariable=self.var_map_title).pack(fill="x", pady=(4, 10))
 
         ttk.Label(self.content, text="Mapbox public access token", style="Body.TLabel").pack(anchor="w")
-        ttk.Entry(self.content, textvariable=self.var_token).pack(fill="x", pady=(4, 10))
+        ttk.Entry(self.content, textvariable=self.var_token).pack(fill="x", pady=(4, 2))
+        if token_stays_local():
+            ttk.Label(
+                self.content,
+                text="Kept on this computer only (config.local.js). The published map has no token.",
+                style="Hint.TLabel",
+            ).pack(anchor="w")
+        ttk.Frame(self.content, style="Card.TFrame", height=8).pack()
 
         self._labeled_entry("Feedback survey URL", self.var_feedback, "https://forms.office.com/…")
         self._labeled_entry("Learn more about Naloxone URL", self.var_naloxone, "https://yourcounty.gov/…")
@@ -1498,11 +1551,21 @@ class SetupWizard(tk.Tk):
 
         ttk.Label(self.content, text="Paste your public access token", style="Body.TLabel").pack(anchor="w")
         ttk.Entry(self.content, textvariable=self.var_token).pack(fill="x", pady=(4, 6))
-        ttk.Label(
-            self.content,
-            text="It usually starts with pk.  Keep this token private to your team.",
-            style="Hint.TLabel",
-        ).pack(anchor="w")
+        self._token_hint()
+
+    def _token_hint(self) -> None:
+        if token_stays_local():
+            text = (
+                "This computer keeps the token in config.local.js, which is never uploaded, so only "
+                "previews on this computer can use it. The published map stays without a token."
+            )
+        else:
+            text = (
+                "It starts with pk. This kind of token is meant to be public: anyone who opens your "
+                "published map can see it. To stop other websites from using it, add your map’s web "
+                "address as a URL restriction on the Mapbox Access tokens page."
+            )
+        ttk.Label(self.content, text=text, style="Hint.TLabel", wraplength=620, justify="left").pack(anchor="w")
 
     def build_locations(self) -> None:
         ttk.Label(self.content, text="Add your NaloxBox locations", style="Body.TLabel").pack(anchor="w")
@@ -1766,6 +1829,11 @@ class SetupWizard(tk.Tk):
                 "Saved",
                 "Your map files are updated.\n\n"
                 f"• {project_path(CONFIG_PATH)}\n"
+                + (
+                    f"• {project_path(LOCAL_CONFIG_PATH)} (your token, stays on this computer)\n"
+                    if token_stays_local()
+                    else ""
+                )
                 + (
                     f"• {project_path(BORDER_PATH)}\n• {project_path(LOCATIONS_GEOJSON)}\n\n"
                     if self.mode == "new"

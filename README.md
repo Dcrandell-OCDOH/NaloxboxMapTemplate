@@ -91,6 +91,7 @@ NaloxboxMapTemplate/
 │
 ├── index.html                         the map web page (GitHub Pages serves this)
 ├── config.js                          map settings: county, Mapbox token, links (written by Setup Map)
+├── config.local.js                    optional: a token for this computer only, never uploaded (see “Demoing the template”)
 ├── assets/                            how the map looks and works
 │   ├── map.js
 │   ├── icons.js                           the 20 location-type icons
@@ -203,17 +204,35 @@ git clone https://github.com/<your-account>/<your-new-repo>.git
 cd <your-new-repo>
 ```
 
-5. Double-click **Setup Map** — it saves your Mapbox token and settings in `config.js` and opens a preview of the map.
+5. Double-click **Setup Map** — it saves your Mapbox token and settings in `config.js` and opens a preview of the map. The template comes without a token, so you add your own (see [Creation of Mapbox account](#creation-of-mapbox-account)).
 
 ---
 
 ## Creation of Mapbox account
 
 - Create your account for [Mapbox](https://account.mapbox.com/auth/signup/?page=/)
-- Create an [access token](https://console.mapbox.com/account/access-tokens/)
-- Copy that token key
+- Open your [access tokens](https://console.mapbox.com/account/access-tokens/) and copy your **Default public token** (it starts with `pk.`)
+- Paste it into Setup Map. Never use a secret token (starts with `sk.`): Setup Map won't accept one.
 
 ![Mapbox sign-up page](readme-images/mapbox_createaccount.png)
+
+The template comes **without a token**; until you add yours, the map shows “This map needs a Mapbox token”.
+
+**Your token will be visible on your published map.** A web page can only draw a Mapbox map if it gives the token to every visitor's browser, so anyone can find it. That is how public tokens are meant to work. To stop other websites from using it, open the token on the Mapbox tokens page and add your map's web address (for example `https://your-account.github.io`) under **URL restrictions**.
+
+### Demoing the template with your own token
+
+To show the template with your own token without uploading it:
+
+1. Create an empty file named **`config.local.js`** next to `config.js`.
+2. Open Setup Map and paste your token (**Edit this map**, or the token step of **Make a new map**).
+
+While `config.local.js` exists, Setup Map saves the token there and leaves `config.js` without one:
+
+- `config.local.js` is listed in `.gitignore`, so git never uploads it.
+- The map only reads it when opened on your own computer (Setup Map's preview), never on a published site.
+
+Delete the file to go back to keeping the token in `config.js`.
 
 ## How to Update the County Border
 

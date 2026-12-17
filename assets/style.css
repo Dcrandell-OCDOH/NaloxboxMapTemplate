@@ -728,3 +728,25 @@ body, html {
     border-radius: 8px;
     margin-top: 8px;
 }
+
+/* Shown instead of the map until a Mapbox token is set */
+.token-notice {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 10;
+    max-width: 360px;
+    padding: 20px 24px;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    color: #24312b;
+    text-align: center;
+}
+.token-notice strong {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 17px;
+}

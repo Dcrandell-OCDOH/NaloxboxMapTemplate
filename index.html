@@ -136,6 +136,13 @@
     </div>
     <!-- Load configuration before the app code -->
     <script src="config.js"></script>
+    <script>
+        // config.local.js (optional, never uploaded) holds a Mapbox token for this computer
+        // only, e.g. for demos. It is only read when the map is opened on this computer.
+        if (["localhost", "127.0.0.1", ""].includes(location.hostname)) {
+            document.write('<script src="config.local.js"><\/script>');
+        }
+    </script>
     <!-- Map icons, then the app code -->
     <script src="assets/icons.js"></script>
     <script src="assets/map.js"></script>
